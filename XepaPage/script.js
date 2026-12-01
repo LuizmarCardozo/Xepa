@@ -1,5 +1,5 @@
 // 
-const LINK_DOWNLOAD = "https://github.com/LuizmarCardozo/Xepa/releases/download/Beta/Xepa.1.0.apk";
+const LINK_DOWNLOAD = "https://github.com/LuizmarCardozo/Xepa/releases/";
 
 const botoes = document.querySelectorAll("[data-download]");
 const aviso = document.getElementById("aviso");
