@@ -2,6 +2,26 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
+
+    
+match /cpfs/{cpfHash} {
+  allow read: if request.auth != null;
+  allow create: if request.auth != null
+                && request.resource.data.uid == request.auth.uid;
+  allow update: if false;
+  allow delete: if request.auth != null
+                && resource.data.uid == request.auth.uid;
+}
+
+// ---- Cancelamento de pedido pelo cliente ----
+// Se as suas regras de "orders" só deixam o comerciante atualizar, o cliente
+// receberá "permission-denied" ao cancelar. Inclua algo assim no update:
+//   allow update: if request.auth != null && (
+//     resource.data.merchantUid == request.auth.uid ||
+//     (resource.data.buyerUid == request.auth.uid
+//       && resource.data.status in ['pending','accepted']
+//       && request.resource.data.status == 'cancelled')
+//   );
     
 match /cpfs/{cpfHash} {
   allow read: if request.auth != null;

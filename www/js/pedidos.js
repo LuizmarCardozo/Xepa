@@ -107,6 +107,69 @@ const ORDER_STATUS = {
 
 const ACTIVE_ORDER_STATUSES = new Set(["pending", "accepted", "ready"]);
 
+// Pede o motivo do cancelamento (obrigatório). Resolve com o texto, ou null se
+// a pessoa desistir.
+function askCancelReason({ title = "Cancelar pedido", confirm = "Confirmar cancelamento" } = {}) {
+  return new Promise((resolve) => {
+    const chips = [
+      "Mudei de ideia",
+      "Pedi por engano",
+      "Encontrei outra opção",
+      "Demora na confirmação",
+    ];
+    const overlay = document.createElement("div");
+    overlay.className = "cancel-reason-overlay";
+    overlay.setAttribute("role", "dialog");
+    overlay.setAttribute("aria-modal", "true");
+    overlay.innerHTML = `
+      <form class="cancel-reason-sheet" novalidate>
+        <h2>${escapeOrderHtml(title)}</h2>
+        <p>Conte o motivo. Ele é obrigatório e fica registrado no pedido.</p>
+        <div class="cancel-reason-chips">
+          ${chips.map((c) => `<button type="button" data-chip="${escapeOrderHtml(c)}">${escapeOrderHtml(c)}</button>`).join("")}
+        </div>
+        <textarea rows="3" maxlength="300" placeholder="Escreva o motivo do cancelamento" aria-label="Motivo do cancelamento"></textarea>
+        <p class="cancel-reason-error" role="alert" hidden>Informe o motivo para continuar.</p>
+        <div class="cancel-reason-actions">
+          <button type="button" data-cancel-back>Voltar</button>
+          <button type="submit" class="danger">${escapeOrderHtml(confirm)}</button>
+        </div>
+      </form>`;
+    const form = overlay.querySelector("form");
+    const field = overlay.querySelector("textarea");
+    const error = overlay.querySelector(".cancel-reason-error");
+    const finish = (value) => {
+      overlay.remove();
+      resolve(value);
+    };
+    overlay.querySelectorAll("[data-chip]").forEach((chip) =>
+      chip.addEventListener("click", () => {
+        field.value = chip.dataset.chip;
+        error.hidden = true;
+        field.focus();
+      }),
+    );
+    overlay
+      .querySelector("[data-cancel-back]")
+      .addEventListener("click", () => finish(null));
+    overlay.addEventListener("click", (event) => {
+      if (event.target === overlay) finish(null);
+    });
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const reason = field.value.trim();
+      if (reason.length < 3) {
+        error.hidden = false;
+        field.focus();
+        return;
+      }
+      finish(reason);
+    });
+    document.body.appendChild(overlay);
+    field.focus();
+  });
+}
+
 function escapeOrderHtml(value) {
   return String(value ?? "")
     .replace(/&/g, "&amp;")
@@ -210,7 +273,14 @@ function orderStallLocation(order) {
 function renderOrderTracking(order) {
   const status = orderStatus(order);
   if (status === "cancelled" || status === "rejected") {
-    return `<p class="pedido-tracking-final">${escapeOrderHtml(orderStatusInfo(order).label)}.</p>`;
+    const reason = String(order.cancelReason || "").trim();
+    const by =
+      order.cancelledBy === "merchant"
+        ? "pelo comerciante"
+        : order.cancelledBy === "buyer"
+          ? "pelo cliente"
+          : "";
+    return `<p class="pedido-tracking-final">${escapeOrderHtml(orderStatusInfo(order).label)}${by ? ` ${by}` : ""}.${reason ? ` Motivo: ${escapeOrderHtml(reason)}` : ""}</p>`;
   }
   const stages = [
     ["pending", "Pedido enviado"],
@@ -384,8 +454,19 @@ function renderOrderCard(order, role, userId) {
     isReceived &&
     order.merchantUid === userId &&
     ACTIVE_ORDER_STATUSES.has(status);
+  // O cliente cancela em qualquer etapa ativa, exceto depois que o comerciante
+  // marcou o pedido como separado.
+  const orderIsSeparated = status === "ready" || order.separated === true;
   const canCancelAsBuyer =
-    !isReceived && order.buyerUid === userId && status === "pending";
+    !isReceived &&
+    order.buyerUid === userId &&
+    ACTIVE_ORDER_STATUSES.has(status) &&
+    !orderIsSeparated;
+  const buyerLockedBySeparation =
+    !isReceived &&
+    order.buyerUid === userId &&
+    ACTIVE_ORDER_STATUSES.has(status) &&
+    orderIsSeparated;
   const orderIsDelivered = status === "delivered" || status === "completed";
   const customerOrderCode =
     !isReceived &&
@@ -402,7 +483,9 @@ function renderOrderCard(order, role, userId) {
       </div>`
     : canCancelAsBuyer
       ? `<div class="pedido-actions"><button class="btn-outline" type="button" data-order-id="${escapeOrderHtml(order.id)}" data-order-status="cancelled">Cancelar pedido</button></div>`
-      : "";
+      : buyerLockedBySeparation
+        ? `<p class="pedido-cancel-locked">Pedido separado: não é mais possível cancelar.</p>`
+        : "";
   const marketLocation = orderMarketLocation(order);
   const stallLocation = orderStallLocation(order);
   const city = [stallLocation?.city, stallLocation?.state]
@@ -458,7 +541,7 @@ function renderOrderCard(order, role, userId) {
       order,
       order.merchantName || "Vendedor",
       fulfillment,
-      isReceived ? actions : canCancelAsBuyer ? actions : "",
+      isReceived ? actions : canCancelAsBuyer || buyerLockedBySeparation ? actions : "",
     )}
   </article>`;
 }
@@ -770,6 +853,11 @@ window.PedidosPageInit = async function () {
                 deliveryCodeInput.focus();
                 return;
               }
+              let cancelReason;
+              if (nextStatus === "cancelled") {
+                cancelReason = await askCancelReason();
+                if (!cancelReason) return;
+              }
               const actionButtons = detailContainer.querySelectorAll(
                 "[data-detail-status], [data-order-separated]",
               );
@@ -786,6 +874,7 @@ window.PedidosPageInit = async function () {
                 const changed = await window.Backend.updateOrderStatus(
                   selectedOrderId,
                   nextStatus,
+                  cancelReason,
                 );
                 if (changed !== false) {
                   setDetailFeedback(
@@ -1025,16 +1114,29 @@ window.PedidosPageInit = async function () {
           typeof window.Backend?.updateOrderStatus !== "function"
         )
           return;
+        let cancelReason;
+        if (nextStatus === "cancelled") {
+          cancelReason = await askCancelReason({
+            title: button.textContent.trim() === "Recusar" ? "Recusar pedido" : "Cancelar pedido",
+          });
+          if (!cancelReason) return;
+        }
         card.querySelectorAll("button").forEach((item) => {
           item.disabled = true;
         });
         setFeedback("Atualizando pedido...");
         try {
-          const changed = await window.Backend.updateOrderStatus(orderId, nextStatus);
+          const changed = await window.Backend.updateOrderStatus(
+            orderId,
+            nextStatus,
+            cancelReason,
+          );
           setFeedback(
             changed === false
               ? "O status deste pedido não mudou."
-              : "Status do pedido atualizado.",
+              : nextStatus === "cancelled"
+                ? "Pedido cancelado."
+                : "Status do pedido atualizado.",
           );
         } catch (error) {
           console.error(error);

@@ -1240,3 +1240,92 @@
     justify-self: end;
   }
 }
+
+/* Cancelamento de pedido: motivo obrigatório */
+.pedido-cancel-locked {
+  margin: 10px 0 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #fff6e0;
+  color: #7a5200;
+  font-size: 13px;
+  font-weight: 700;
+}
+.cancel-reason-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgb(0 0 0 / 45%);
+}
+.cancel-reason-sheet {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 520px;
+  padding: 20px 18px calc(20px + var(--xepa-system-bottom, 0px));
+  border-radius: 22px 22px 0 0;
+  background: #fff;
+  display: grid;
+  gap: 10px;
+}
+.cancel-reason-sheet h2 {
+  margin: 0;
+  font-size: 20px;
+  color: #163d1b;
+}
+.cancel-reason-sheet p {
+  margin: 0;
+  font-size: 13px;
+  color: #5b665c;
+}
+.cancel-reason-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.cancel-reason-chips button {
+  padding: 7px 12px;
+  border: 1px solid #cfe3d3;
+  border-radius: 16px;
+  background: #f4faf5;
+  color: #14501f;
+  font-size: 12px;
+  font-weight: 700;
+}
+.cancel-reason-sheet textarea {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid #cfd5cc;
+  border-radius: 12px;
+  font: inherit;
+  font-size: 15px;
+  resize: none;
+}
+.cancel-reason-sheet .cancel-reason-error {
+  color: #a73030;
+  font-weight: 700;
+}
+.cancel-reason-error[hidden] {
+  display: none;
+}
+.cancel-reason-actions {
+  display: grid;
+  grid-template-columns: 1fr 1.4fr;
+  gap: 8px;
+}
+.cancel-reason-actions button {
+  min-height: 46px;
+  border: 1px solid #cfd5cc;
+  border-radius: 12px;
+  background: #fff;
+  color: #3c433d;
+  font-weight: 800;
+}
+.cancel-reason-actions button.danger {
+  border-color: #b3261e;
+  background: #b3261e;
+  color: #fff;
+}

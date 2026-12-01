@@ -1177,11 +1177,61 @@ window.Backend = {
     };
   },
 
-  updateOrderStatus: async (orderId, status) => {
+  // Cancela um pedido. Vale para o cliente (só até o pedido ficar "separado")
+  // e para o comerciante. O motivo é obrigatório.
+  cancelOrder: async (orderId, reason) => {
+    const user = currentUser();
+    const normalizedOrderId = String(orderId || "").trim();
+    if (!normalizedOrderId) throw new Error("Pedido inválido.");
+    const cleanReason = String(reason || "").trim().slice(0, 300);
+    if (cleanReason.length < 3) {
+      throw new Error("Informe o motivo do cancelamento.");
+    }
+
+    const orderRef = doc(db, "orders", normalizedOrderId);
+    return runTransaction(db, async (transaction) => {
+      const snapshot = await transaction.get(orderRef);
+      if (!snapshot.exists()) throw new Error("Este pedido não existe mais.");
+
+      const order = snapshot.data();
+      const isBuyer = order.buyerUid === user.uid;
+      const isMerchant = order.merchantUid === user.uid;
+      if (!isBuyer && !isMerchant) {
+        throw new Error("Você não pode cancelar este pedido.");
+      }
+      const currentStatus = String(order.status || "pending")
+        .trim()
+        .toLowerCase();
+      if (currentStatus === "cancelled") return false;
+      if (!["pending", "accepted", "ready"].includes(currentStatus)) {
+        throw new Error("Este pedido não pode mais ser cancelado.");
+      }
+      if (isBuyer && !isMerchant && (currentStatus === "ready" || order.separated)) {
+        throw new Error(
+          "Este pedido já foi separado pelo comerciante e não pode mais ser cancelado.",
+        );
+      }
+
+      transaction.update(orderRef, {
+        status: "cancelled",
+        cancelReason: cleanReason,
+        cancelledBy: isMerchant && !isBuyer ? "merchant" : "buyer",
+        cancelledAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        separated: false,
+      });
+      return true;
+    });
+  },
+
+  updateOrderStatus: async (orderId, status, reason) => {
     const user = currentUser();
     const normalizedStatus = String(status || "")
       .trim()
       .toLowerCase();
+    if (normalizedStatus === "cancelled") {
+      return window.Backend.cancelOrder(orderId, reason);
+    }
     if (normalizedStatus === "delivered") {
       throw new Error("Informe o código do cliente para entregar o pedido.");
     }
