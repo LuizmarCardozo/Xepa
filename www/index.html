@@ -8,6 +8,23 @@
     />
     <meta name="theme-color" content="#08400B" />
     <title>Xepa</title>
+    <link rel="preconnect" href="https://www.gstatic.com" crossorigin />
+    <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin />
+    <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin />
+    <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/12.17.1/firebase-app.js" />
+    <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/12.17.1/firebase-auth.js" />
+    <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/12.17.1/firebase-firestore.js" />
+    <style>
+      /* Tela de loading: estilos inline para aparecer no primeiro quadro. */
+      html,body{background:#f8f9f5}
+      #splash{position:fixed;inset:0;z-index:2147483600;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;background:#f8f9f5;transition:opacity .3s ease}
+      #splash.splash-out{opacity:0;pointer-events:none}
+      #splash img{width:92px;height:92px;border-radius:22px;object-fit:cover}
+      .xepa-spinner{display:block;width:34px;height:34px;border-radius:50%;border:4px solid #dfe9c3;border-top-color:#08400b;animation:xepa-spin .8s linear infinite}
+      @keyframes xepa-spin{to{transform:rotate(360deg)}}
+      .page-loading{min-height:60vh;display:grid;place-items:center}
+      @media (prefers-reduced-motion:reduce){.xepa-spinner{animation-duration:2s}}
+    </style>
     <link rel="stylesheet" href="css/global.css" />
     <link rel="stylesheet" href="css/components.css?v=10" />
     <link rel="stylesheet" href="css/auth.css?v=13" />
@@ -15,40 +32,44 @@
     <link rel="stylesheet" href="css/pedidos.css?v=20" />
     <link rel="stylesheet" href="css/criar_oferta.css" />
     <link rel="stylesheet" href="css/comerciante.css?v=10" />
-    <link rel="stylesheet" href="css/functional.css?v=8" />
+    <link rel="stylesheet" href="css/functional.css?v=9" />
     <link rel="stylesheet" href="css/feirante-conta.css?v=10" />
     <link rel="stylesheet" href="css/resgatar.css?v=2" />
     <link rel="stylesheet" href="css/avaliacoes.css?v=1" />
-    <link rel="stylesheet" href="css/desempenho.css?v=1" />
+    <link rel="stylesheet" href="css/desempenho.css?v=2" />
     <link rel="stylesheet" href="css/banca.css?v=1" />
   </head>
   <body>
+    <div id="splash" role="status" aria-label="Carregando o Xepa">
+      <img src="assets/xepa-android-icon.png" alt="" width="92" height="92" />
+      <span class="xepa-spinner"></span>
+    </div>
     <div id="app"></div>
 
-    <script src="js/config.js"></script>
+    <script defer src="js/config.js"></script>
 
     <!-- SEUS SCRIPTS NORMAIS -->
-    <script src="js/components.js?v=13"></script>
-    <script src="js/router.js?v=11"></script>
-    <script src="js/refresh.js?v=2"></script>
-    <script src="js/login.js?v=3"></script>
-    <script src="js/criar_oferta.js"></script>
-    <script src="js/cadastro.js?v=9"></script>
-    <script src="js/comerciante.js?v=4"></script>
-    <script src="js/notificacoes.js?v=1"></script>
-    <script src="js/home.js?v=11"></script>
-    <script src="js/avaliacoes.js?v=1"></script>
-    <script src="js/desempenho.js?v=2"></script>
-    <script src="js/pedidos.js?v=16"></script>
-    <script src="js/ofertas.js?v=1"></script>
-    <script src="js/commerce.js?v=17"></script>
-    <script src="js/banca.js?v=2"></script>
-    <script src="js/perfil.js?v=10"></script>
-    <script src="js/carteira.js?v=3"></script>
-    <script src="js/resgatar.js?v=1"></script>
-    <script src="js/app.js?v=2"></script>
+    <script defer src="js/components.js?v=14"></script>
+    <script defer src="js/router.js?v=13"></script>
+    <script defer src="js/refresh.js?v=2"></script>
+    <script defer src="js/login.js?v=3"></script>
+    <script defer src="js/criar_oferta.js"></script>
+    <script defer src="js/cadastro.js?v=10"></script>
+    <script defer src="js/comerciante.js?v=4"></script>
+    <script defer src="js/notificacoes.js?v=1"></script>
+    <script defer src="js/home.js?v=11"></script>
+    <script defer src="js/avaliacoes.js?v=1"></script>
+    <script defer src="js/desempenho.js?v=2"></script>
+    <script defer src="js/pedidos.js?v=16"></script>
+    <script defer src="js/ofertas.js?v=1"></script>
+    <script defer src="js/commerce.js?v=18"></script>
+    <script defer src="js/banca.js?v=2"></script>
+    <script defer src="js/perfil.js?v=10"></script>
+    <script defer src="js/carteira.js?v=3"></script>
+    <script defer src="js/resgatar.js?v=1"></script>
+    <script defer src="js/app.js?v=3"></script>
 
     <!-- BACKEND FIREBASE -->
-    <script type="module" src="js/backend.js?v=21"></script>
+    <script type="module" src="js/backend.js?v=22"></script>
   </body>
 </html>

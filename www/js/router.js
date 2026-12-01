@@ -3,6 +3,7 @@ let navigationSequence = 0;
 let activePageCleanup = null;
 let currentRoute = null;
 let currentHistoryIndex = 0;
+const pageHtmlCache = new Map();
 
 const Router = {
   routes: {
@@ -53,6 +54,7 @@ const Router = {
 
   async go(route, options = {}) {
     const navigationId = ++navigationSequence;
+    document.querySelector(".order-success")?.remove();
     const app = document.getElementById("app");
     const publicRoutes = new Set(["login", "cadastro"]);
     const merchantRoutes = new Set([
@@ -147,15 +149,19 @@ const Router = {
       app.style.minHeight = `${app.offsetHeight}px`;
     } else {
       app.innerHTML =
-        '<main class="page"><p class="loading-state">Carregando...</p></main>';
+        '<main class="page"><div class="page-loading" role="status" aria-label="Carregando"><span class="xepa-spinner"></span></div></main>';
     }
     try {
-      const response = await fetch(file);
-      if (navigationId !== navigationSequence) return;
-      if (!response.ok)
-        throw new Error(`Não foi possível abrir a tela (${response.status}).`);
-      const html = await response.text();
-      if (navigationId !== navigationSequence) return;
+      let html = pageHtmlCache.get(file);
+      if (html === undefined) {
+        const response = await fetch(file);
+        if (navigationId !== navigationSequence) return;
+        if (!response.ok)
+          throw new Error(`Não foi possível abrir a tela (${response.status}).`);
+        html = await response.text();
+        if (navigationId !== navigationSequence) return;
+        pageHtmlCache.set(file, html);
+      }
       const renderedHtml = html
         .replace(/\$\{Components\.bottomNav\("([^"]+)"\)\}/g, (_, active) =>
           Components.bottomNav(active),
@@ -221,6 +227,7 @@ const Router = {
         .join(" ");
       app.querySelectorAll(".bottom-nav").forEach((n) => n.remove());
       Components.mountNav(activeRoute, !publicRoutes.has(route));
+      Components.ensureNavClearance?.();
 
       app.style.minHeight = "";
       window.scrollTo(0, keepScroll ?? 0);
@@ -234,12 +241,27 @@ const Router = {
           true,
         );
       }
+      Components.ensureNavClearance?.();
       app.innerHTML = `<main class="page"><section class="card error-state"><h2>Não foi possível abrir esta tela</h2><p>${error.message}</p><button class="btn btn-primary" onclick="Router.go('home')">Tentar novamente</button></section></main>`;
     }
   },
 };
 
 window.Router = Router;
+
+// Pré-carrega em segundo plano o HTML das telas principais (navegação mais rápida).
+Router.prefetch = function (names) {
+  names.forEach((name) => {
+    const file = Router.routes[name];
+    if (!file || pageHtmlCache.has(file)) return;
+    fetch(file)
+      .then((r) => (r.ok ? r.text() : null))
+      .then((html) => {
+        if (html && !pageHtmlCache.has(file)) pageHtmlCache.set(file, html);
+      })
+      .catch(() => {});
+  });
+};
 
 window.addEventListener("popstate", (event) => {
   const { xepaRoute, xepaIndex } = event.state || {};

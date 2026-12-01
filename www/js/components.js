@@ -68,14 +68,22 @@ function readSafeAreaBottom() {
   return value;
 }
 
+// O valor só pode CRESCER durante a sessão. No WebView do Android a rolagem
+// dispara "resize" quando as barras do sistema aparecem/somem e o env()
+// oscila entre 0 e um valor real; recalcular para baixo fazia o menu fixo
+// descer até o rodapé no meio da rolagem (bug da tela de desempenho).
+let cachedBottomInset = null;
 function systemBottomInset() {
   if (typeof window.XEPA_BOTTOM_INSET === "number") {
     return Math.max(0, window.XEPA_BOTTOM_INSET);
   }
   const real = readSafeAreaBottom();
-  if (real > 0) return real;
   const isAndroidWebView = /; wv\)/.test(navigator.userAgent);
-  return isAndroidWebView ? 44 : 0;
+  const value = real > 0 ? real : isAndroidWebView ? 44 : 0;
+  if (cachedBottomInset === null || value > cachedBottomInset) {
+    cachedBottomInset = value;
+  }
+  return cachedBottomInset;
 }
 
 // Só atualiza a barra do sistema. NÃO acompanha a rolagem nem o teclado:
@@ -127,7 +135,10 @@ else document.addEventListener("DOMContentLoaded", startNavGuard);
 
 window.addEventListener("resize", syncMobileNavigationViewport);
 window.addEventListener("orientationchange", () =>
-  setTimeout(syncMobileNavigationViewport, 300),
+  setTimeout(() => {
+    cachedBottomInset = null;
+    syncMobileNavigationViewport();
+  }, 300),
 );
 syncMobileNavigationViewport();
 
@@ -170,3 +181,23 @@ syncMobileNavigationViewport();
   if (document.body) update();
   else document.addEventListener("DOMContentLoaded", update);
 })();
+
+// Garante que o fim de cada tela tenha folga suficiente para o menu fixo não
+// cobrir botões nem o último item. Só aumenta o padding quando falta espaço,
+// então telas que já têm folga não ganham rolagem extra.
+Components.ensureNavClearance = function () {
+  const app = document.getElementById("app");
+  const nav = document.querySelector("#nav-root .bottom-nav");
+  const page = app?.querySelector(":scope > main");
+  if (!page || !nav || getComputedStyle(nav).display === "none") return;
+  page.style.removeProperty("padding-bottom");
+  const system =
+    parseFloat(
+      getComputedStyle(document.documentElement).getPropertyValue(
+        "--xepa-system-bottom",
+      ),
+    ) || 0;
+  const needed = Math.ceil((nav.offsetHeight || 68) + 8 + 20 + system);
+  const own = parseFloat(getComputedStyle(page).paddingBottom) || 0;
+  if (own < needed) page.style.setProperty("padding-bottom", `${needed}px`);
+};

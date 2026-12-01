@@ -491,7 +491,11 @@ window.CadastroPage = function () {
     if (error.code === "auth/invalid-oauth-client-id") {
       return "Confira a configuração do provedor Google no Firebase Authentication.";
     }
-    if (error.code === "auth/account-type-mismatch") {
+    if (
+      error.code === "auth/account-type-mismatch" ||
+      error.code === "cpf/already-in-use" ||
+      error.code === "cpf/check-failed"
+    ) {
       return error.message;
     }
     if (error.code === "auth/redirect-cancelled-by-user") {
@@ -920,7 +924,11 @@ window.CadastroPage = function () {
         Router.go("home");
       } catch (error) {
         console.error(error);
-        if (error.code === "auth/email-already-in-use") {
+        if (error.code === "cpf/already-in-use") {
+          alert("Este CPF já está cadastrado em outra conta.");
+        } else if (error.code === "cpf/check-failed") {
+          alert(error.message);
+        } else if (error.code === "auth/email-already-in-use") {
           alert("Este e-mail já está cadastrado!");
         } else if (error.code === "auth/weak-password") {
           alert("A senha deve ter pelo menos 6 caracteres.");
@@ -975,7 +983,11 @@ window.CadastroPage = function () {
       Router.go("home");
     } catch (error) {
       console.error(error);
-      alert("Erro ao concluir o cadastro. Tente novamente.");
+      alert(
+        error?.code === "cpf/already-in-use" || error?.code === "cpf/check-failed"
+          ? error.message
+          : "Erro ao concluir o cadastro. Tente novamente.",
+      );
       if (button) {
         button.disabled = false;
         button.innerHTML = originalContent;

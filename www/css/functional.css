@@ -778,12 +778,25 @@
 .cart-checkout-bar {
   position: sticky;
   z-index: 15;
-  bottom: calc(82px + env(safe-area-inset-bottom));
+  bottom: 0;
   margin: 8px -16px 0;
-  padding: 8px 16px 12px;
+  /* a faixa é opaca e inclui o espaço do menu flutuante: o botão fica
+     sempre acima do menu e nada rola por trás dele */
+  padding: 8px 16px calc(92px + var(--xepa-system-bottom, 0px));
   border-top: 1px solid #e8eee6;
-  background: rgb(255 255 255 / 96%);
+  background: #fff;
   box-shadow: 0 -5px 16px rgb(0 0 0 / 5%);
+}
+.cart-page {
+  padding-bottom: 0 !important;
+}
+.order-success-secondary {
+  min-height: 46px;
+  border: 1px solid #cfe3d3;
+  border-radius: 12px;
+  background: #fff;
+  color: #08400b;
+  font-weight: 800;
 }
 
 .cart-checkout-bar .cart-total-row {
@@ -810,6 +823,9 @@
 
 .cart-checkout-bar .form-error {
   margin: 5px 0 0;
+}
+.cart-checkout-bar .form-error:empty {
+  display: none;
 }
 
 .cart-recommendations[hidden],

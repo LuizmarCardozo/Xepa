@@ -3,7 +3,7 @@
   box-sizing: border-box;
   width: min(100%, 520px);
   margin: 0 auto;
-  padding: 10px 14px 120px;
+  padding: 10px 14px 24px;
   background: #fff;
   color: #1f2a20;
   --perf-green: #1f9d36;

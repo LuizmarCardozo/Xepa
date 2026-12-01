@@ -4,6 +4,7 @@ import {
   browserLocalPersistence,
   browserPopupRedirectResolver,
   createUserWithEmailAndPassword,
+  deleteUser,
   GoogleAuthProvider,
   initializeAuth,
   onAuthStateChanged,
@@ -105,6 +106,69 @@ const googleRedirectResult = getRedirectResult(auth)
     console.error("Não foi possível concluir o login com Google:", error);
   });
 
+
+// ---- CPF único -----------------------------------------------------------
+// Cada CPF fica "reservado" por um documento em cpfs/{hash do CPF} guardando o
+// uid do dono. A reserva roda em transação: se o CPF já pertence a outra conta,
+// o cadastro é recusado. Guardamos só o hash (SHA-256), nunca o CPF puro.
+async function cpfKey(cpf) {
+  const digits = String(cpf || "").replace(/\D/g, "");
+  if (window.crypto?.subtle && window.TextEncoder) {
+    const bytes = await window.crypto.subtle.digest(
+      "SHA-256",
+      new TextEncoder().encode(`xepa-cpf:${digits}`),
+    );
+    return Array.from(new Uint8Array(bytes))
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("");
+  }
+  return `cpf_${digits}`;
+}
+
+function cpfInUseError() {
+  const error = new Error("Este CPF já está cadastrado em outra conta.");
+  error.code = "cpf/already-in-use";
+  return error;
+}
+
+// Reserva o CPF para o usuário. Lança cpf/already-in-use se já for de outro.
+async function claimCpf(uid, cpf) {
+  const digits = String(cpf || "").replace(/\D/g, "");
+  if (digits.length !== 11) return null;
+  const ref = doc(db, "cpfs", await cpfKey(digits));
+  try {
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(ref);
+      if (snap.exists() && snap.data()?.uid !== uid) throw cpfInUseError();
+      if (!snap.exists()) tx.set(ref, { uid, createdAt: new Date().toISOString() });
+    });
+  } catch (error) {
+    if (error?.code === "cpf/already-in-use") throw error;
+    if (error?.code === "permission-denied") {
+      // Se a regra do Firestore negou, o CPF pode já ser de outra conta.
+      const denied = new Error(
+        "Não foi possível verificar o CPF. Tente novamente em instantes.",
+      );
+      denied.code = "cpf/check-failed";
+      throw denied;
+    }
+    throw error;
+  }
+  return ref;
+}
+
+async function releaseCpf(uid, cpf) {
+  const digits = String(cpf || "").replace(/\D/g, "");
+  if (digits.length !== 11) return;
+  try {
+    const ref = doc(db, "cpfs", await cpfKey(digits));
+    const snap = await getDoc(ref);
+    if (snap.exists() && snap.data()?.uid === uid) await deleteDoc(ref);
+  } catch (error) {
+    console.warn("Não foi possível liberar o CPF:", error);
+  }
+}
+
 async function readProfile(user) {
   const localProfile =
     JSON.parse(localStorage.getItem(`xepa-profile-${user.uid}`) || "null") ||
@@ -132,6 +196,10 @@ async function completeGoogleRegistration(user, signup) {
   }
   if (!user.email) {
     throw new Error("Não foi possível obter o e-mail da conta Google.");
+  }
+
+  if (type === "comerciante" && documentNumber) {
+    await claimCpf(user.uid, documentNumber);
   }
 
   const existingProfile = await readProfile(user);
@@ -425,6 +493,7 @@ window.Backend = {
     if (cpf.length !== 11 || !trimmedStallName || !normalizedLocation?.city) {
       throw new Error("Preencha CPF, nome da banca e localização.");
     }
+    await claimCpf(user.uid, cpf);
 
     const profile = {
       name:
@@ -469,6 +538,20 @@ window.Backend = {
       email.trim(),
       password,
     );
+    if (type === "comerciante") {
+      try {
+        await claimCpf(credential.user.uid, documentNumber);
+      } catch (error) {
+        // CPF repetido (ou não verificado): desfaz a conta recém-criada.
+        try {
+          await deleteUser(credential.user);
+        } catch (deleteError) {
+          console.warn("Não foi possível desfazer a conta:", deleteError);
+          await signOut(auth).catch(() => {});
+        }
+        throw error;
+      }
+    }
     await updateProfile(credential.user, { displayName: name.trim() });
     const profile = {
       name: name.trim(),
@@ -505,6 +588,16 @@ window.Backend = {
     const user = currentUser();
     const name = String(profile.name || "").trim();
     if (!name) throw new Error("Informe seu nome.");
+    const previousDocument = String(window.Auth.user?.document || "");
+    const nextDocument = String(profile.document ?? previousDocument).replace(/\D/g, "");
+    if (
+      (profile.type || window.Auth.user?.type) === "comerciante" &&
+      nextDocument.length === 11 &&
+      nextDocument !== previousDocument.replace(/\D/g, "")
+    ) {
+      await claimCpf(user.uid, nextDocument);
+      await releaseCpf(user.uid, previousDocument);
+    }
     const updated = {
       ...(window.Auth.user || {}),
       ...profile,

@@ -512,11 +512,66 @@ window.CarrinhoPage = function () {
       </section>
       <div class="cart-checkout-bar">
         <div class="cart-total-row"><strong>Total</strong><strong id="cart-total">R$ 0,00</strong></div>
-        <button id="checkout-button" class="btn btn-primary btn-full" type="button" disabled>Reservar pedido</button>
         <p id="checkout-error" class="form-error" role="alert"></p>
+        <button id="checkout-button" class="btn btn-primary btn-full" type="button" disabled>Reservar pedido</button>
       </div>
     </main>`;
 };
+
+// Tela de confirmação exibida depois que o pedido é reservado.
+function showOrderSuccess({ orders = [], total = "", payment = "", fulfillment = "pickup" }) {
+  document.querySelector(".order-success")?.remove();
+  const esc = (value) =>
+    String(value ?? "").replace(
+      /[&<>"']/g,
+      (c) =>
+        ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c],
+    );
+  const many = orders.length > 1;
+  const rows = orders
+    .map(
+      (order) =>
+        `<div><dt>${esc(order.stallName || "Banca")}</dt><dd>#${esc(order.orderCode || "")}</dd></div>`,
+    )
+    .join("");
+  const overlay = document.createElement("section");
+  overlay.className = "order-success";
+  overlay.setAttribute("role", "dialog");
+  overlay.setAttribute("aria-modal", "true");
+  overlay.setAttribute("aria-labelledby", "order-success-title");
+  overlay.innerHTML = `
+    <div class="order-success-card">
+      <div class="order-success-check" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+      </div>
+      <h1 id="order-success-title">${many ? "Pedidos reservados!" : "Pedido reservado!"}</h1>
+      <p class="order-success-text">${
+        many
+          ? "Cada comerciante recebeu o seu pedido e vai confirmar em breve."
+          : "O comerciante recebeu seu pedido e vai confirmar em breve."
+      } Acompanhe o status na aba Pedidos.</p>
+      <dl class="order-success-summary">
+        ${rows}
+        <div><dt>Recebimento</dt><dd>${fulfillment === "delivery" ? "Entrega" : "Retirada"}</dd></div>
+        ${payment ? `<div><dt>Pagamento</dt><dd>${esc(payment)}</dd></div>` : ""}
+        <div class="order-success-total"><dt>Total</dt><dd>${esc(total)}</dd></div>
+      </dl>
+      <button class="btn btn-primary btn-full" type="button" data-success-orders>Acompanhar pedido</button>
+      <button class="btn btn-full order-success-secondary" type="button" data-success-more>Continuar comprando</button>
+    </div>`;
+  const close = (route) => {
+    overlay.remove();
+    Router.go(route);
+  };
+  overlay
+    .querySelector("[data-success-orders]")
+    .addEventListener("click", () => close("pedidos"));
+  overlay
+    .querySelector("[data-success-more]")
+    .addEventListener("click", () => close("ofertas"));
+  document.body.appendChild(overlay);
+  overlay.querySelector("[data-success-orders]").focus({ preventScroll: true });
+}
 
 // Liga os controles do carrinho ao fluxo de reserva de pedidos.
 window.CarrinhoPageInit = function () {
@@ -728,7 +783,7 @@ window.CarrinhoPageInit = function () {
     checkout.disabled = true;
     checkout.textContent = "Reservando pedido...";
     try {
-      await window.Backend.createOrders(
+      const createdOrders = await window.Backend.createOrders(
         items,
         fulfillment.value,
         address,
@@ -736,9 +791,19 @@ window.CarrinhoPageInit = function () {
         paymentOptions.querySelector('input[name="cart-payment"]:checked')
           .value,
       );
+      const reservedTotal = total.textContent;
+      const reservedPayment =
+        paymentLabels[
+          paymentOptions.querySelector('input[name="cart-payment"]:checked')
+            ?.value
+        ] || "";
       window.Cart.clear();
-      alert("Pedido reservado! Você pode acompanhar o status na aba Pedidos.");
-      Router.go("pedidos");
+      showOrderSuccess({
+        orders: Array.isArray(createdOrders) ? createdOrders : [],
+        total: reservedTotal,
+        payment: reservedPayment,
+        fulfillment: fulfillment.value,
+      });
     } catch (submitError) {
       console.error(submitError);
       error.textContent =
